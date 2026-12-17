@@ -1,0 +1,43 @@
+name: Actualitza mapa de neu
+
+on:
+  schedule:
+    - cron: "20 8 * * *"    # passada 00z de l'ECMWF (~9:20 hora local a l'hivern)
+    - cron: "20 20 * * *"   # passada 12z (~21:20)
+  workflow_dispatch:        # botó "Run workflow" per llançar-ho a mà
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  mapa:
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instal·la GDAL i matplotlib
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gdal-bin python3-gdal python3-numpy python3-matplotlib
+      - name: Calcula la neu prevista
+        run: /usr/bin/python3 neu_pirineu.py --hores 24 48 72
+      - name: Dibuixa la web
+        run: |
+          /usr/bin/python3 web.py
+          cp dades/neu_prevista.gpkg dades/resum.json web/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+      - id: deploy
+        uses: actions/deploy-pages@v4

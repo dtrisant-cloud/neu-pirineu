@@ -1,0 +1,5 @@
+web/
+dades/neu_*
+dades/cota_*
+dades/resum.json
+__pycache__/
