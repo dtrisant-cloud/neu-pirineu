@@ -31,6 +31,10 @@ LLOCS = [("Aneto", 0.656, 42.631), ("Andorra la Vella", 1.521, 42.507), ("Vielha
          ("Pau", -0.37, 43.30), ("Perpinyà", 2.895, 42.699), ("Bilbao", -2.93, 43.26),
          ("Lleida", 0.62, 41.62), ("Formigal", -0.40, 42.77), ("Canigó", 2.456, 42.519)]
 CIMS = {"Aneto", "Canigó"}
+LLOCS += [("Donostia", -1.98, 43.32), ("Hendaia", -1.78, 43.36), ("Cap de Creus", 3.32, 42.32),
+          ("Figueres", 2.96, 42.27), ("Lorda", -0.05, 43.10)]
+# Vista del mapa web: de la costa basca (golf de Biscaia) a Cap de Creus
+VISTA_LL = (-2.25, 42.0, 3.38, 43.45)
 
 
 def llegeix(path):
@@ -76,10 +80,12 @@ def fmt(d):
     return "%s %d/%d %dh" % (DIES[d.weekday()], d.day, d.month, d.hour)
 
 
-def mapa(z, rgb, ext, h, resum, per, out):
+def mapa(z, rgb, ext, h, resum, per, out, win):
     neu, _ = llegeix(os.path.join(D, "neu_%dh.tif" % h))
+    neu = neu[win]
     neu = np.where(z <= 0, 0, neu)
-    fig = plt.figure(figsize=(16, 7.2), dpi=110)
+    asp = (ext[3] - ext[2]) / (ext[1] - ext[0])
+    fig = plt.figure(figsize=(16, 16 * 0.99 * asp / 0.86 + 0.1), dpi=110)
     ax = fig.add_axes([0.005, 0.07, 0.99, 0.86])
     ax.imshow(rgb, extent=ext, interpolation="bilinear")
     cmap = ListedColormap(COL)
@@ -95,7 +101,8 @@ def mapa(z, rgb, ext, h, resum, per, out):
             continue
         cim = nom in CIMS
         ax.plot(px, py, "^" if cim else "o", ms=4 if cim else 3, color="#222", mec="white", mew=0.6)
-        ax.annotate(nom, (px, py), xytext=(4, 3), textcoords="offset points", fontsize=8.5,
+        ax.annotate(nom, (px, py), xytext=(-4, 3) if lon > 3.2 else (4, 3), textcoords="offset points", fontsize=8.5,
+                    ha="right" if lon > 3.2 else "left",
                     color="#111", path_effects=[matplotlib.patheffects.withStroke(linewidth=2.2, foreground="white")])
     ax.set_xlim(ext[0], ext[1]); ax.set_ylim(ext[2], ext[3]); ax.axis("off")
     ini = hora_local(resum["passada_iso"]); fi = hora_local(per["fins_a"])
@@ -164,9 +171,19 @@ def main():
     ds = gdal.Warp("", os.path.join(D, mdt), format="MEM", outputBounds=(ext[0], ext[2], ext[1], ext[3]),
                    width=z.shape[1], height=z.shape[0], resampleAlg="average")
     z = ds.GetRasterBand(1).ReadAsArray().astype(np.float32)
+    # retalla a la vista
+    x0, y0 = proj_ll(VISTA_LL[0], VISTA_LL[1]); x1, y1 = proj_ll(VISTA_LL[2], VISTA_LL[3])
+    x0 = min(x0, proj_ll(VISTA_LL[0], VISTA_LL[3])[0]); x1 = max(x1, proj_ll(VISTA_LL[2], VISTA_LL[1])[0])
+    y0 = min(y0, proj_ll(VISTA_LL[2], VISTA_LL[1])[1]); y1 = max(y1, proj_ll(VISTA_LL[0], VISTA_LL[3])[1])
+    rx = (ext[1] - ext[0]) / z.shape[1]
+    c0, c1 = int((max(x0, ext[0]) - ext[0]) / rx), int((min(x1, ext[1]) - ext[0]) / rx)
+    r0, r1 = int((ext[3] - min(y1, ext[3])) / rx), int((ext[3] - max(y0, ext[2])) / rx)
+    win = (slice(r0, r1), slice(c0, c1))
+    ext = (ext[0] + c0 * rx, ext[0] + c1 * rx, ext[3] - r1 * rx, ext[3] - r0 * rx)
+    z = z[win]
     rgb = base(z)
     for per in resum["periodes"]:
-        mapa(z, rgb, ext, per["hores"], resum, per, os.path.join(W, "neu_%dh.png" % per["hores"]))
+        mapa(z, rgb, ext, per["hores"], resum, per, os.path.join(W, "neu_%dh.png" % per["hores"]), win)
     gen = hora_local(resum["generat"])
     h0 = resum["periodes"][-1]["hores"]
     botons = "".join('<button data-h="%d">%d h</button>' % (p["hores"], p["hores"]) for p in resum["periodes"])
