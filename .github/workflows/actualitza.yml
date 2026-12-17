@@ -30,7 +30,12 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq gdal-bin python3-gdal python3-numpy python3-matplotlib
       - name: Calcula la neu prevista
-        run: /usr/bin/python3 neu_pirineu.py --hores 24 48 72
+        run: |
+          for i in 1 2 3; do
+            /usr/bin/python3 neu_pirineu.py --hores 24 48 72 && exit 0
+            echo "Error baixant el model, torno a provar d'aquí a 3 minuts..."; sleep 180
+          done
+          exit 1
       - name: Dibuixa la web
         run: |
           /usr/bin/python3 web.py

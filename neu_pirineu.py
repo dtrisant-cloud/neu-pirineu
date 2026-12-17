@@ -43,6 +43,8 @@ gdal.SetConfigOption("GRIB_NORMALIZE_UNITS", "NO")  # t en K, tp en m
 ogr.UseExceptions()
 
 BASE = "https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com"
+# Rèpliques oficials amb la mateixa estructura de camins (si AWS respon 503)
+MIRALLS = [BASE, "https://data.ecmwf.int/forecasts", "https://ai4edataeuwest.blob.core.windows.net/ecmwf"]
 EXT_LL = (-4.6, 41.2, 3.95, 44.0)          # xmin, ymin, xmax, ymax (graus)
 WIN = (-6.0, 45.5, 5.5, 40.0)              # finestra de retall del model (ulx, uly, lrx, lry)
 EPSG = 25831
@@ -68,10 +70,11 @@ except NameError:  # consola de QGIS: carpeta del projecte obert
 
 
 # ---------------------------------------------------------------- descàrrega
-def _get(url, rang=None, intents=9):
+def _get(url, rang=None, intents=12):
     for i in range(intents):
+        u = url.replace(BASE, MIRALLS[i % len(MIRALLS)], 1) if url.startswith(BASE) else url
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "neu-pirineu/2.0"})
+            req = urllib.request.Request(u, headers={"User-Agent": "neu-pirineu/2.0"})
             if rang:
                 req.add_header("Range", "bytes=%d-%d" % rang)
             with urllib.request.urlopen(req, timeout=120) as r:
@@ -79,7 +82,7 @@ def _get(url, rang=None, intents=9):
         except Exception:
             if i == intents - 1:
                 raise
-            time.sleep(min(30, 2 ** i) * (0.5 + random.random()))
+            time.sleep(min(40, 2 ** (i // 3 + 1)) * (0.5 + random.random()))
 
 
 def _stem(run, step):
