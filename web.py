@@ -120,6 +120,8 @@ def mapa(z, rgb, ext, h, resum, per, out, win):
                        for k, v in per["sectors"].items() if v["cota_neu_m"] is not None)
     fig.text(0.992, 0.02, cotes, fontsize=10, ha="right", color="#222")
     fig.savefig(out, dpi=110)
+    if h == 72:  # miniatura per a WhatsApp (~1200 px, <300 kB)
+        fig.savefig(os.path.join(W, "previa.jpg"), dpi=75, pil_kwargs={"quality": 80, "optimize": True})
     plt.close(fig)
 
 
@@ -129,7 +131,11 @@ HTML = """<!doctype html>
 <title>Neu prevista al Pirineu</title>
 <meta property="og:title" content="Neu prevista al Pirineu">
 <meta property="og:description" content="Mapa de neu nova i cota de neu, s'actualitza dues vegades al dia.">
-<meta property="og:image" content="neu_72h.png">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://dtrisant-cloud.github.io/neu-pirineu/">
+<meta property="og:image" content="https://dtrisant-cloud.github.io/neu-pirineu/previa.jpg?v={{v}}">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
 <style>
 body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#f4f6f8;color:#1a2330}
 header{padding:12px 14px 4px}h1{font-size:1.25rem;margin:0}
