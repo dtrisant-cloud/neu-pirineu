@@ -44,7 +44,7 @@ ogr.UseExceptions()
 
 BASE = "https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com"
 # Rèpliques oficials amb la mateixa estructura de camins (si AWS respon 503)
-MIRALLS = [BASE, "https://data.ecmwf.int/forecasts", "https://ai4edataeuwest.blob.core.windows.net/ecmwf"]
+MIRALLS = [BASE, "https://data.ecmwf.int/forecasts"]
 EXT_LL = (-4.6, 41.2, 3.95, 44.0)          # xmin, ymin, xmax, ymax (graus)
 WIN = (-6.0, 45.5, 5.5, 40.0)              # finestra de retall del model (ulx, uly, lrx, lry)
 EPSG = 25831
@@ -121,22 +121,36 @@ def baixa_pas(run, step, tmp):
     for lv in NIVELLS:
         for p in ("t", "r", "gh"):
             voler.add((p, str(lv)))
-    feines = []
+    sel = []
     for linia in _get(stem + ".index").decode().splitlines():
         m = json.loads(linia)
         k = (m.get("param"), m.get("levelist", ""))
         if k in voler:
-            feines.append((k, m["_offset"], m["_length"]))
-    def una(f):
-        (p, lv), off, ln = f
-        a, gt = _llegeix(_get(stem + ".grib2", (off, off + ln - 1)), tmp,
-                         "s%d_%s_%s" % (step, p, lv or "sfc"))
-        return (p, lv), a, gt
+            sel.append((m["_offset"], m["_length"], k))
+    sel.sort()
+    # Agrupa missatges propers en una sola petició (menys peticions = menys errors 503)
+    grups = []
+    for off, ln, k in sel:
+        if grups and off - grups[-1]["fi"] < 3_000_000:
+            grups[-1]["fi"] = max(grups[-1]["fi"], off + ln)
+            grups[-1]["msgs"].append((off, ln, k))
+        else:
+            grups.append({"ini": off, "fi": off + ln, "msgs": [(off, ln, k)]})
+
+    def un_grup(g):
+        buf = _get(stem + ".grib2", (g["ini"], g["fi"] - 1))
+        res = []
+        for off, ln, (p, lv) in g["msgs"]:
+            a, gt = _llegeix(buf[off - g["ini"]: off - g["ini"] + ln], tmp,
+                             "s%d_%s_%s" % (step, p, lv or "sfc"))
+            res.append(((p, lv), a, gt))
+        return res
     out, gt = {}, None
-    with ThreadPoolExecutor(4) as ex:
-        for k, a, g in ex.map(una, feines):
-            out[k] = a
-            gt = g
+    with ThreadPoolExecutor(3) as ex:
+        for res in ex.map(un_grup, grups):
+            for k, a, g in res:
+                out[k] = a
+                gt = g
     if len(out) != len(voler):
         raise RuntimeError("Falten camps al pas %d h" % step)
     out[("tp", "")] = out[("tp", "")] * 1000.0  # m -> mm
@@ -296,6 +310,14 @@ def main(argv=None):
     os.makedirs(a.sortida, exist_ok=True)
 
     run = ultima_passada(hores[-1])
+    try:
+        return calcula(a, hores, mdt, run)
+    except Exception as e:
+        print("Error amb la passada %s (%s). Provo l'anterior." % (run.strftime("%Y-%m-%d %Hz"), e))
+        return calcula(a, hores, mdt, run - dt.timedelta(hours=12))
+
+
+def calcula(a, hores, mdt, run):
     run_txt = run.strftime("%Y-%m-%d %Hz")
     print("Passada ECMWF:", run_txt, "| MDT:", mdt)
     malla = Malla(mdt, a.res)

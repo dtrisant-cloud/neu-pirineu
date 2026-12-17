@@ -2,8 +2,8 @@ name: Actualitza mapa de neu
 
 on:
   schedule:
-    - cron: "20 8 * * *"    # passada 00z de l'ECMWF (~9:20 hora local a l'hivern)
-    - cron: "20 20 * * *"   # passada 12z (~21:20)
+    - cron: "40 8 * * *"    # passada 00z (~9:40 hora local a l hivern)
+    - cron: "40 20 * * *"   # passada 12z (~21:40)
   workflow_dispatch:        # botó "Run workflow" per llançar-ho a mà
   push:
     branches: [main]
@@ -20,6 +20,7 @@ concurrency:
 jobs:
   mapa:
     runs-on: ubuntu-24.04
+    timeout-minutes: 50
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}

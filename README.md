@@ -1,7 +1,7 @@
 # ❄️ Neu prevista al Pirineu
 
 Mapa de neu nova prevista per a 24, 48 i 72 h, amb la cota de neu, que s'actualitza sol
-dues vegades al dia (cap a les 9:20 i les 21:20) i es publica a GitHub Pages.
+dues vegades al dia (cap a les 9:40 i les 21:40) i es publica a GitHub Pages.
 
 ## Com funciona
 1. `neu_pirineu.py` baixa la darrera passada del model **ECMWF IFS** (dades obertes, 0,25°):
