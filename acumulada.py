@@ -104,8 +104,10 @@ def main(argv=None):
     falten = [r for r in totes if not os.path.exists(os.path.join(hist, nom(r) + ".npz"))]
     print("Passades: %d en total, en falten %d" % (len(totes), len(falten)))
     t0 = time.time()
-    _get_orig = nm._get
-    nm._get = lambda url, rang=None, intents=8: _get_orig(url, rang, intents)  # no s'encalla en una passada
+    _get_orig, miralls_orig = nm._get, nm.MIRALLS
+    # La rèplica data.ecmwf.int només guarda uns 4 dies: per a l'històric, només AWS, amb més intents
+    nm.MIRALLS = [nm.BASE]
+    nm._get = lambda url, rang=None, intents=10: _get_orig(url, rang, intents)
 
     def una(r, tmp):
         if time.time() - t0 > a.temps_max:
@@ -128,7 +130,7 @@ def main(argv=None):
             time.sleep(30)
     if "temps" in estat:
         print("Límit de temps: %d passades es baixaran a la propera execució" % estat.count("temps"))
-    nm._get = _get_orig
+    nm._get, nm.MIRALLS = _get_orig, miralls_orig
 
     tenim = [r for r in totes if os.path.exists(os.path.join(hist, nom(r) + ".npz"))]
     if not tenim:
