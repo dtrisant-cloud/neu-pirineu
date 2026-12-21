@@ -231,7 +231,7 @@ class Malla:
 
 
 # ---------------------------------------------------------------- polígons
-def poligons(malla, neu, gpkg, capa, info):
+def poligons(malla, neu, gpkg, capa, info, franges=FRANGES):
     drv = gdal.GetDriverByName("MEM")
     ds = drv.Create("", malla.nx, malla.ny, 1, gdal.GDT_Float32)
     ds.SetGeoTransform(malla.gt)
@@ -246,7 +246,7 @@ def poligons(malla, neu, gpkg, capa, info):
     lyr.CreateField(ogr.FieldDefn("cmax", ogr.OFTReal))
     gdal.ContourGenerateEx(ds.GetRasterBand(1), lyr, options=[
         "ID_FIELD=0", "ELEV_FIELD_MIN=1", "ELEV_FIELD_MAX=2", "POLYGONIZE=YES",
-        "FIXED_LEVELS=" + ",".join(str(x) for x in FRANGES)])
+        "FIXED_LEVELS=" + ",".join(str(x) for x in franges)])
 
     gdrv = ogr.GetDriverByName("GPKG")
     out = gdrv.Open(gpkg, 1) if os.path.exists(gpkg) else gdrv.CreateDataSource(gpkg)
@@ -262,10 +262,10 @@ def poligons(malla, neu, gpkg, capa, info):
     n = 0
     for f in lyr:
         lo = f.GetField("cmin")
-        if lo is None or lo < FRANGES[0] - 1e-6:
+        if lo is None or lo < franges[0] - 1e-6:
             continue
         lo = int(round(lo))
-        hi = None if lo >= FRANGES[-1] else FRANGES[FRANGES.index(lo) + 1]
+        hi = None if lo >= franges[-1] else franges[franges.index(lo) + 1]
         g = f.GetGeometryRef()
         if g is None or g.IsEmpty():
             continue
