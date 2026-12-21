@@ -13,8 +13,8 @@ jobs:
           sudo apt-get install -y -qq gdal-bin python3-gdal python3-numpy python3-matplotlib
       - name: Estacions
         run: /usr/bin/python3 estacions.py
-      - name: Acumulada (des de l'1 de desembre)
-        run: /usr/bin/python3 acumulada.py --inici 2026-12-01 --temps-max 1500
+      - name: Acumulada (des del 6 de desembre)
+        run: /usr/bin/python3 acumulada.py --inici 2026-12-06 --temps-max 900
       - uses: actions/upload-artifact@v4
         if: always()
         with:

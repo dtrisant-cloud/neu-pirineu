@@ -54,6 +54,13 @@ def _num(v):
         return None
 
 
+def net(nom):
+    """'LAC D'ARDIDEN-NIVOSE' -> 'Lac D'Ardiden (Nivôse)', 'PIAU -S-' -> 'Piau'."""
+    n = nom.strip().replace("_", " ").replace(" -S-", "").replace("-S-", "")
+    n = n.replace("-NIVOSE", " (Nivôse)").replace(" SAPC", "")
+    return " ".join(n.split()).title().replace("(Nivôse)", "(Nivôse)")
+
+
 # ---------------------------------------------------------------- Météo-France
 def urls_mf(dep, avui):
     """URL del fitxer 'autres-parametres' més recent del departament."""
@@ -99,7 +106,7 @@ def meteo_france(avui):
                 continue
             if not (CAIXA[0] <= lon <= CAIXA[2] and CAIXA[1] <= lat <= CAIXA[3]):
                 continue
-            e = est.setdefault(f["NUM_POSTE"], {"nom": f.get("NOM_USUEL", "").strip().title(),
+            e = est.setdefault(f["NUM_POSTE"], {"nom": net(f.get("NOM_USUEL", "")),
                                                 "lat": lat, "lon": lon, "alt": int(alt),
                                                 "font": "Météo-France", "dies": {}})
             tot = next((_num(f.get(c)) for c in c_tot if _num(f.get(c)) is not None), None)

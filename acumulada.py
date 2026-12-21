@@ -29,6 +29,7 @@ import json
 import os
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 from osgeo import gdal, osr
@@ -103,16 +104,25 @@ def main(argv=None):
     falten = [r for r in totes if not os.path.exists(os.path.join(hist, nom(r) + ".npz"))]
     print("Passades: %d en total, en falten %d" % (len(totes), len(falten)))
     t0 = time.time()
-    with tempfile.TemporaryDirectory() as tmp:
-        for r in reversed(falten):
-            if time.time() - t0 > a.temps_max:
-                print("Límit de temps: la resta es baixarà a la propera execució")
-                break
-            try:
-                baixa_passada(r, tmp, os.path.join(hist, nom(r) + ".npz"))
-                print("  baixada %s (%.0f s)" % (r.strftime("%Y-%m-%d %Hz"), time.time() - t0), flush=True)
-            except Exception as e:
-                print("  no s'ha pogut baixar %s: %s" % (r.strftime("%Y-%m-%d %Hz"), e), flush=True)
+    _get_orig = nm._get
+    nm._get = lambda url, rang=None, intents=5: _get_orig(url, rang, intents)  # no s'encalla en una passada
+
+    def una(r, tmp):
+        if time.time() - t0 > a.temps_max:
+            return "temps"
+        try:
+            baixa_passada(r, tmp, os.path.join(hist, nom(r) + ".npz"))
+            print("  baixada %s (%.0f s)" % (r.strftime("%Y-%m-%d %Hz"), time.time() - t0), flush=True)
+            return "ok"
+        except Exception as e:
+            print("  no s'ha pogut baixar %s: %s" % (r.strftime("%Y-%m-%d %Hz"), e), flush=True)
+            return "error"
+
+    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(2) as ex:
+        estat = list(ex.map(lambda r: una(r, tmp), list(reversed(falten))))
+    if "temps" in estat:
+        print("Límit de temps: %d passades es baixaran a la propera execució" % estat.count("temps"))
+    nm._get = _get_orig
 
     tenim = [r for r in totes if os.path.exists(os.path.join(hist, nom(r) + ".npz"))]
     if not tenim:
