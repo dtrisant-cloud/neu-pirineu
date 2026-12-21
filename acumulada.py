@@ -105,7 +105,7 @@ def main(argv=None):
     print("Passades: %d en total, en falten %d" % (len(totes), len(falten)))
     t0 = time.time()
     _get_orig = nm._get
-    nm._get = lambda url, rang=None, intents=5: _get_orig(url, rang, intents)  # no s'encalla en una passada
+    nm._get = lambda url, rang=None, intents=8: _get_orig(url, rang, intents)  # no s'encalla en una passada
 
     def una(r, tmp):
         if time.time() - t0 > a.temps_max:
@@ -118,8 +118,14 @@ def main(argv=None):
             print("  no s'ha pogut baixar %s: %s" % (r.strftime("%Y-%m-%d %Hz"), e), flush=True)
             return "error"
 
+    pendents = list(reversed(falten))
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(2) as ex:
-        estat = list(ex.map(lambda r: una(r, tmp), list(reversed(falten))))
+        for volta in range(2):  # segona volta per a les que han fallat (AWS dona molts 503)
+            estat = list(ex.map(lambda r: una(r, tmp), pendents))
+            pendents = [r for r, e in zip(pendents, estat) if e == "error"]
+            if not pendents or "temps" in estat:
+                break
+            time.sleep(30)
     if "temps" in estat:
         print("Límit de temps: %d passades es baixaran a la propera execució" % estat.count("temps"))
     nm._get = _get_orig
