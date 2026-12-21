@@ -80,8 +80,8 @@ def fmt(d):
     return "%s %d/%d %dh" % (DIES[d.weekday()], d.day, d.month, d.hour)
 
 
-def mapa(z, rgb, ext, h, resum, per, out, win):
-    neu, _ = llegeix(os.path.join(D, "neu_%dh.tif" % h))
+def mapa(z, rgb, ext, h, resum, per, out, win, tif=None, titol=None, fr=FR, estacions=None, peu=None):
+    neu, _ = llegeix(tif or os.path.join(D, "neu_%dh.tif" % h))
     neu = neu[win]
     neu = np.where(z <= 0, 0, neu)
     asp = (ext[3] - ext[2]) / (ext[1] - ext[0])
@@ -89,12 +89,12 @@ def mapa(z, rgb, ext, h, resum, per, out, win):
     ax = fig.add_axes([0.005, 0.07, 0.99, 0.86])
     ax.imshow(rgb, extent=ext, interpolation="bilinear")
     cmap = ListedColormap(COL)
-    norm = BoundaryNorm(FR, cmap.N)
+    norm = BoundaryNorm(fr, cmap.N)
     m = np.ma.masked_less(neu, 1)
     ax.imshow(m, extent=ext, cmap=cmap, norm=norm, alpha=0.62, interpolation="nearest")
     x = np.linspace(ext[0], ext[1], neu.shape[1])
     y = np.linspace(ext[3], ext[2], neu.shape[0])
-    ax.contour(x, y, neu, levels=FR[:-1], colors="#14324f", linewidths=0.35, alpha=0.7)
+    ax.contour(x, y, neu, levels=fr[:-1], colors="#14324f", linewidths=0.35, alpha=0.7)
     for nom, lon, lat in LLOCS:
         px, py = proj_ll(lon, lat)
         if not (ext[0] < px < ext[1] and ext[2] < py < ext[3]):
@@ -104,23 +104,37 @@ def mapa(z, rgb, ext, h, resum, per, out, win):
         ax.annotate(nom, (px, py), xytext=(-4, 3) if lon > 3.2 else (4, 3), textcoords="offset points", fontsize=8.5,
                     ha="right" if lon > 3.2 else "left",
                     color="#111", path_effects=[matplotlib.patheffects.withStroke(linewidth=2.2, foreground="white")])
+    for e in estacions or []:
+        px, py = proj_ll(e["lon"], e["lat"])
+        if not (ext[0] < px < ext[1] and ext[2] < py < ext[3]):
+            continue
+        g = e["gruix_cm"]
+        col = COL[max(0, min(len(COL) - 1, np.searchsorted(fr, g, side="right") - 1))] if g >= fr[0] else "#ffffff"
+        ax.plot(px, py, "o", ms=9, color=col, mec="#111", mew=1.1, zorder=5)
+        ax.annotate("%d" % g, (px, py), xytext=(0, 7), textcoords="offset points", fontsize=8.5, ha="center",
+                    weight="bold", color="#111", zorder=6,
+                    path_effects=[matplotlib.patheffects.withStroke(linewidth=2.2, foreground="white")])
     ax.set_xlim(ext[0], ext[1]); ax.set_ylim(ext[2], ext[3]); ax.axis("off")
-    ini = hora_local(resum["passada_iso"]); fi = hora_local(per["fins_a"])
-    fig.text(0.008, 0.955, "Neu nova prevista en %d h  ·  %s → %s" % (h, fmt(ini), fmt(fi)),
-             fontsize=17, weight="bold")
-    fig.text(0.992, 0.955, "ECMWF IFS %s UTC + MDT Copernicus" % resum["passada"],
-             fontsize=10, ha="right", color="#444")
+    if titol is None:
+        ini = hora_local(resum["passada_iso"]); fi = hora_local(per["fins_a"])
+        titol = "Neu nova prevista en %d h  ·  %s → %s" % (h, fmt(ini), fmt(fi))
+        font = "ECMWF IFS %s UTC + MDT Copernicus" % resum["passada"]
+    else:
+        titol, font = titol
+    fig.text(0.008, 0.955, titol, fontsize=17, weight="bold")
+    fig.text(0.992, 0.955, font, fontsize=10, ha="right", color="#444")
     hand = [Patch(facecolor=c, edgecolor="#14324f", lw=0.4, alpha=0.8,
-                  label=("> %d" % FR[i]) if i == len(COL) - 1 else "%d–%d" % (FR[i], FR[i + 1]))
+                  label=("> %d" % fr[i]) if i == len(COL) - 1 else "%d–%d" % (fr[i], fr[i + 1]))
             for i, c in enumerate(COL)]
     fig.legend(handles=hand, loc="lower left", ncol=10, frameon=False, fontsize=9.5,
                bbox_to_anchor=(0.005, 0.0), title="cm de neu", title_fontsize=9.5,
                handlelength=1.6, columnspacing=1.0)
-    cotes = " · ".join("%s: cota ~%s m" % (k.replace("Pirineu ", "").capitalize(), v["cota_neu_m"])
-                       for k, v in per["sectors"].items() if v["cota_neu_m"] is not None)
-    fig.text(0.992, 0.02, cotes, fontsize=10, ha="right", color="#222")
+    if peu is None:
+        peu = " · ".join("%s: cota ~%s m" % (k.replace("Pirineu ", "").capitalize(), v["cota_neu_m"])
+                         for k, v in per["sectors"].items() if v["cota_neu_m"] is not None)
+    fig.text(0.992, 0.02, peu, fontsize=10, ha="right", color="#222")
     fig.savefig(out, dpi=110)
-    if h == 72:  # miniatura per a WhatsApp (~1200 px, <300 kB)
+    if h == 72 and tif is None:  # miniatura per a WhatsApp (~1200 px, <300 kB)
         fig.savefig(os.path.join(W, "previa.jpg"), dpi=75, pil_kwargs={"quality": 80, "optimize": True})
     plt.close(fig)
 
@@ -146,26 +160,23 @@ header{padding:12px 14px 4px}h1{font-size:1.25rem;margin:0}
 .map{padding:0 6px}.map img{width:100%;border-radius:6px;display:block}
 table{border-collapse:collapse;margin:10px 14px;font-size:.92rem;width:calc(100% - 28px);background:#fff;border-radius:8px;overflow:hidden}
 td,th{padding:7px 8px;border-bottom:1px solid #e5e9ee;text-align:left}th{background:#eef2f6}
-.nota{font-size:.78rem;color:#667;padding:4px 14px 20px;line-height:1.4}
+.nota{font-size:.78rem;color:#667;padding:4px 14px 8px;line-height:1.4}
+h2{font-size:1rem;margin:14px 14px 0}
+.tabs button{font-size:.92rem}
 </style></head><body>
 <header><h1>❄️ Neu prevista al Pirineu</h1>
 <div class="sub">Passada ECMWF de {{passada}} · actualitzat {{generat}}</div></header>
 <div class="tabs">{{botons}}</div>
-<div class="map"><a id="lnk" href="neu_{{h0}}h.png"><img id="img" src="neu_{{h0}}h.png?v={{v}}" alt="mapa"></a></div>
-<table id="taula"></table>
-<div class="nota">Neu nova acumulada des de l'inici de la passada. Cota de neu = isoterma 0 °C de bulb humit
-del model menys 200 m, mitjana ponderada per la precipitació; la neu es retalla amb l'MDT (200 m).
-Relació 1 mm d'aigua = 1 cm de neu. Model global de ~25 km: valors orientatius, no substitueix el
-butlletí d'allaus ni la previsió local (Meteocat, AEMET, Météo-France).<br>
-Dades: ECMWF Open Data (CC-BY-4.0), Copernicus DEM GLO-90.</div>
+<div class="map"><a id="lnk" href="#"><img id="img" src="" alt="mapa"></a></div>
+<div id="info"></div>
+<div class="nota" id="nota"></div>
+<div class="nota">Dades: ECMWF Open Data (CC-BY-4.0), Copernicus DEM GLO-90{{fonts_est}}.</div>
 <script>
-const R={{resum}}, V="{{v}}";
-function sel(h){document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',+b.dataset.h===h));
-document.getElementById('img').src='neu_'+h+'h.png?v='+V;document.getElementById('lnk').href='neu_'+h+'h.png?v='+V;
-const p=R.periodes.find(x=>x.hores===h);let t='<tr><th>Sector</th><th>Neu màx.</th><th>Cota de neu</th></tr>';
-for(const [k,v] of Object.entries(p.sectors))t+=`<tr><td>${k}</td><td>${v.neu_max_cm} cm</td><td>${v.cota_neu_m??'–'} m</td></tr>`;
-document.getElementById('taula').innerHTML=t;}
-document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>sel(+b.dataset.h));sel({{h0}});
+const VI={{vistes}}, V="{{v}}";
+function sel(k){document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));
+const v=VI[k];document.getElementById('img').src=v.img+'?v='+V;document.getElementById('lnk').href=v.img+'?v='+V;
+document.getElementById('info').innerHTML=v.info;document.getElementById('nota').innerHTML=v.nota;}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>sel(b.dataset.k));sel("{{k0}}");
 </script></body></html>"""
 
 
@@ -188,15 +199,73 @@ def main():
     ext = (ext[0] + c0 * rx, ext[0] + c1 * rx, ext[3] - r1 * rx, ext[3] - r0 * rx)
     z = z[win]
     rgb = base(z)
+    nota_prev = ("Neu nova acumulada des de l'inici de la passada. Cota de neu = isoterma 0 °C de bulb humit "
+                 "del model menys 200 m, mitjana ponderada per la precipitació; la neu es retalla amb l'MDT (200 m). "
+                 "Relació 1 mm d'aigua = 1 cm de neu. Model global de ~25 km: valors orientatius, no substitueix el "
+                 "butlletí d'allaus ni la previsió local (Meteocat, AEMET, Météo-France).")
+    vistes = {}
     for per in resum["periodes"]:
-        mapa(z, rgb, ext, per["hores"], resum, per, os.path.join(W, "neu_%dh.png" % per["hores"]), win)
+        h = per["hores"]
+        mapa(z, rgb, ext, h, resum, per, os.path.join(W, "neu_%dh.png" % h), win)
+        t = "<table><tr><th>Sector</th><th>Neu màx.</th><th>Cota de neu</th></tr>"
+        for k, v in per["sectors"].items():
+            t += "<tr><td>%s</td><td>%s cm</td><td>%s m</td></tr>" % (k, v["neu_max_cm"], v["cota_neu_m"] or "–")
+        vistes[str(h)] = {"etiqueta": "%d h" % h, "img": "neu_%dh.png" % h, "info": t + "</table>", "nota": nota_prev}
+
+    fonts_est = ""
+    acum = os.path.join(D, "acumulada.json")
+    if os.path.exists(acum):
+        ac = json.load(open(acum, encoding="utf-8"))
+        est = []
+        if os.path.exists(os.path.join(D, "estacions.json")):
+            ej = json.load(open(os.path.join(D, "estacions.json"), encoding="utf-8"))
+            est = ej["estacions"]
+            if ej.get("fonts"):
+                fonts_est = ", gruix de neu mesurat: " + ", ".join(ej["fonts"])
+        fr_ac = ac["franges"] + [100000]
+        fi = hora_local(ac["fins_a"])
+        taula_est = ""
+        if est:
+            taula_est = ("<h2>Gruix de neu mesurat a les estacions</h2><table><tr><th>Estació</th><th>Alt.</th>"
+                         "<th>Gruix</th><th>Neu nova 7 d</th><th>Dia</th></tr>")
+            for e in est:
+                nn = "–" if e.get("neu_nova_7d_cm") is None else "%d cm" % e["neu_nova_7d_cm"]
+                taula_est += ("<tr><td>%s <small>(%s)</small></td><td>%d m</td><td><b>%d cm</b></td><td>%s</td>"
+                              "<td>%s</td></tr>" % (e["nom"], e["font"], e["alt"], e["gruix_cm"], nn,
+                                                    "/".join(e["data"].split("-")[:0:-1])))
+            taula_est += "</table>"
+        incomplet = ""
+        if ac["passades"] < ac["passades_previstes"]:
+            incomplet = (" Encara s'està completant l'històric: hi ha %d de %d passades, la resta s'afegeixen "
+                         "a les properes actualitzacions." % (ac["passades"], ac["passades_previstes"]))
+        nota_ac = ("Neu CAIGUDA segons el model: suma de les primeres 12 h de cada passada de l'ECMWF (00z i 12z), "
+                   "retallada amb la cota de neu i l'MDT. No té en compte la fusió, el vent ni l'assentament, així "
+                   "que no és el gruix que hi ha a terra. Els punts són el gruix de neu MESURAT a les estacions "
+                   "(darrera dada, cm)." + incomplet)
+        for per in ac["periodes"]:
+            k = per["clau"]
+            ini = hora_local(per["des_de"])
+            if k == "7d":
+                et, tit = "7 dies", "Neu caiguda els darrers 7 dies  ·  %s → %s" % (fmt(ini), fmt(fi))
+            else:
+                et, tit = "Temporada", "Neu caiguda des del %d/%d  ·  fins %s" % (ini.day, ini.month, fmt(fi))
+            mapa(z, rgb, ext, 0, ac, per, os.path.join(W, "neu_acum_%s.png" % k), win,
+                 tif=os.path.join(D, "neu_acum_%s.tif" % k), fr=fr_ac, estacions=est,
+                 titol=(tit, "ECMWF IFS (12 h de cada passada) + MDT"),
+                 peu="Punts: gruix de neu mesurat a les estacions (cm)" if est else "")
+            t = "<table><tr><th>Sector</th><th>Neu caiguda màx.</th></tr>"
+            for sk, v in per["sectors"].items():
+                t += "<tr><td>%s</td><td>%s cm</td></tr>" % (sk, v["neu_max_cm"])
+            vistes["acum_" + k] = {"etiqueta": et, "img": "neu_acum_%s.png" % k,
+                                   "info": t + "</table>" + taula_est, "nota": nota_ac}
+
     gen = hora_local(resum["generat"])
-    h0 = resum["periodes"][-1]["hores"]
-    botons = "".join('<button data-h="%d">%d h</button>' % (p["hores"], p["hores"]) for p in resum["periodes"])
+    k0 = str(resum["periodes"][-1]["hores"])
+    botons = "".join('<button data-k="%s">%s</button>' % (k, v["etiqueta"]) for k, v in vistes.items())
     html = HTML
     for k, v in {"passada": resum["passada"] + " UTC", "generat": fmt(gen).split(" ", 1)[1].rsplit(" ", 1)[0]
-                   + " " + gen.strftime("%H:%M"), "botons": botons, "h0": h0,
-                   "v": resum["passada_iso"].replace(":", ""), "resum": json.dumps(resum, ensure_ascii=False)}.items():
+                   + " " + gen.strftime("%H:%M"), "botons": botons, "k0": k0, "fonts_est": fonts_est,
+                   "v": resum["passada_iso"].replace(":", ""), "vistes": json.dumps(vistes, ensure_ascii=False)}.items():
         html = html.replace("{{%s}}" % k, str(v))
     open(os.path.join(W, "index.html"), "w", encoding="utf-8").write(html)
     print("Web ->", W)

@@ -20,7 +20,7 @@ concurrency:
 jobs:
   mapa:
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 80
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -37,10 +37,32 @@ jobs:
             echo "Error baixant el model, torno a provar d'aquí a 3 minuts..."; sleep 180
           done
           exit 1
+      # Històric de passades per a la neu acumulada (es guarda entre execucions)
+      - name: Recupera l'històric de passades
+        uses: actions/cache/restore@v4
+        with:
+          path: dades/historic
+          key: historic-${{ github.run_id }}
+          restore-keys: historic-
+      - name: Calcula la neu acumulada
+        continue-on-error: true
+        run: /usr/bin/python3 acumulada.py --temps-max 1500
+      - name: Desa l'històric de passades
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: dades/historic
+          key: historic-${{ github.run_id }}
+      - name: Gruix de neu a les estacions
+        continue-on-error: true
+        env:
+          METEOCAT_API_KEY: ${{ secrets.METEOCAT_API_KEY }}
+        run: /usr/bin/python3 estacions.py
       - name: Dibuixa la web
         run: |
           /usr/bin/python3 web.py
           cp dades/neu_prevista.gpkg dades/resum.json web/
+          cp dades/acumulada.json dades/estacions.json web/ 2>/dev/null || true
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

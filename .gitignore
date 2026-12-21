@@ -3,3 +3,6 @@ dades/neu_*
 dades/cota_*
 dades/resum.json
 __pycache__/
+dades/historic/
+dades/acumulada.json
+dades/estacions.json
